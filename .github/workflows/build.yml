@@ -283,6 +283,35 @@ jobs:
           python --version
           df -h /
 
+      - name: Free runner disk space
+        shell: bash
+        run: |
+          set +e
+          df -h / | tail -1
+          APPS="/Applications"
+          DEV="$(xcode-select -p 2>/dev/null)"
+          if [[ -z "$DEV" || ! -d "$DEV" ]]; then
+            echo "No Xcode selected; not removing anything."
+            exit 0
+          fi
+          # the selected Xcode.app, with symlinks resolved (Xcode.app may point to Xcode_27.x.app)
+          SEL="$(cd "$DEV/../.." 2>/dev/null && pwd -P)"
+          echo "Selected Xcode: $SEL"
+          if [[ -z "$SEL" || "$SEL" != *.app ]]; then
+            echo "Could not resolve the selected Xcode; not removing anything."
+            exit 0
+          fi
+          for x in "$APPS"/Xcode_*.app; do
+            [[ -d "$x" ]] || continue
+            REAL="$(cd "$x" 2>/dev/null && pwd -P)"
+            if [[ "$REAL" != "$SEL" ]]; then
+              echo "Removing unused $x"
+              sudo rm -rf "$x"
+            fi
+          done
+          df -h / | tail -1
+          exit 0
+
       - name: Download game files and keys
         env:
           GAME_URL: ${{ secrets.Game_URL }}
@@ -469,7 +498,7 @@ jobs:
                   )
 
               validate_package(source)
-              shutil.copy2(source, target)
+              shutil.move(str(source), str(target))   # move, not copy: keeps the runner disk free
               with (work / "labels.tsv").open("a", encoding="utf-8") as lf:
                   lf.write(f"{label}\t{target.name}\n")
 
@@ -548,7 +577,7 @@ jobs:
                           f"Output package already exists: {target.name}"
                       )
 
-                  shutil.copy2(source, target)
+                  shutil.move(str(source), str(target))   # move, not copy: keeps the runner disk free
                   validate_package(target)
                   with (work / "labels.tsv").open("a", encoding="utf-8") as lf:
                       lf.write(f"{label}\t{target.name}\n")
